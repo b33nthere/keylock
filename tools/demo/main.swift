@@ -193,7 +193,7 @@ struct Scene: View {
 
 /// Renders a SwiftUI view through a real (offscreen) AppKit window, so native
 /// controls like sliders and buttons draw exactly as they do in the app.
-func render(_ scene: Scene) -> CGImage {
+func renderFull(_ scene: Scene) -> CGImage {
     let host = NSHostingView(rootView: scene.environment(\.colorScheme, .dark))
     host.frame = CGRect(origin: .zero, size: canvas)
     let window = NSWindow(contentRect: host.frame, styleMask: .borderless, backing: .buffered, defer: false)
@@ -210,14 +210,19 @@ func render(_ scene: Scene) -> CGImage {
     )!
     rep.size = canvas
     host.cacheDisplay(in: host.bounds, to: rep)
+    return rep.cgImage!
+}
 
+/// Renders a frame and downscales it to the README width.
+func render(_ scene: Scene) -> CGImage {
+    let full = renderFull(scene)
     // Downscale to the README width.
     let outH = Int(CGFloat(outputWidth) * canvas.height / canvas.width)
     let ctx = CGContext(data: nil, width: outputWidth, height: outH, bitsPerComponent: 8,
                         bytesPerRow: 0, space: CGColorSpaceCreateDeviceRGB(),
                         bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue)!
     ctx.interpolationQuality = .high
-    ctx.draw(rep.cgImage!, in: CGRect(x: 0, y: 0, width: outputWidth, height: outH))
+    ctx.draw(full, in: CGRect(x: 0, y: 0, width: outputWidth, height: outH))
     return ctx.makeImage()!
 }
 
@@ -289,6 +294,21 @@ for (image, delay) in frames {
 }
 guard CGImageDestinationFinalize(dest) else { fatalError("could not write \(out.path)") }
 print("Wrote \(out.path) (\(frames.count) frames)")
+
+// MARK: - Menu screenshot (docs/menu.png)
+
+// The top-right corner of the desktop with the menu open, at full (2x) resolution.
+locker.setDemoState(locked: false, remaining: 10)
+let crop = CGRect(x: 456, y: 0, width: 344, height: 290)
+let menuShot = renderFull(Scene(panel: true)).cropping(to: CGRect(
+    x: crop.minX * renderScale, y: crop.minY * renderScale,
+    width: crop.width * renderScale, height: crop.height * renderScale
+))!
+let menuURL = out.deletingLastPathComponent().appendingPathComponent("menu.png")
+let menuDest = CGImageDestinationCreateWithURL(menuURL as CFURL, UTType.png.identifier as CFString, 1, nil)!
+CGImageDestinationAddImage(menuDest, menuShot, nil)
+CGImageDestinationFinalize(menuDest)
+print("Wrote \(menuURL.path)")
 
 // Optional: dump a few stills for checking, if a folder is given.
 if CommandLine.arguments.count > 2 {
