@@ -1,0 +1,41 @@
+# Builds KeyLock from the public source on GitHub's own macOS machines and
+# publishes the .dmg to a GitHub Release. Nothing is built on anyone's laptop.
+#
+# A signed build-provenance attestation is attached, so anyone can check that a
+# downloaded .dmg was built by this workflow from this repository:
+#   gh attestation verify KeyLock-<version>.dmg --repo <owner>/<repo>
+#
+# To make a release: git tag v1.0.0 && git push origin v1.0.0
+name: Release
+
+on:
+  push:
+    tags: ["v*"]
+
+permissions:
+  contents: write      # create the GitHub Release
+  id-token: write      # sign the attestation
+  attestations: write  # store the attestation
+
+jobs:
+  build:
+    runs-on: macos-latest
+    steps:
+      # Third-party actions are pinned to exact commits so they can't change under us.
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+
+      - name: Build app and DMG
+        run: VERSION="${GITHUB_REF_NAME#v}" ./build.sh
+
+      - name: Attest build provenance
+        uses: actions/attest-build-provenance@e8998f949152b193b063cb0ec769d69d929409be # v2
+        with:
+          subject-path: build/KeyLock-*.dmg
+
+      - name: Publish release
+        uses: softprops/action-gh-release@3bb12739c298aeb8a4eeaf626c5b8d85266b0e65 # v2
+        with:
+          files: |
+            build/KeyLock-*.dmg
+            build/KeyLock-*.dmg.sha256
+          generate_release_notes: true
